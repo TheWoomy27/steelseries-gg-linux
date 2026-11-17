@@ -256,25 +256,42 @@ func (c *Core) gameRoutes() {
 		c.scanGames()
 		httpx.OK(w)
 	})
+	// The client's "Add manually" sends the picked file as {"path": ...}
+	// and reads the new game from "addGame" (it shows its name).
 	s.Handle("PUT /v1/addGame", func(w http.ResponseWriter, r *http.Request) {
 		p, _ := decode[struct {
 			Name    string `json:"name"`
+			Path    string `json:"path"`
 			ExePath string `json:"exe_path"`
 		}](r)
-		if p.ExePath == "" {
-			httpx.Error(w, 400, "exe_path required")
-			return
+		exe := p.Path
+		if exe == "" {
+			exe = p.ExePath
 		}
-		if p.Name == "" {
-			p.Name = strings.TrimSuffix(filepath.Base(p.ExePath), filepath.Ext(p.ExePath))
+		if exe == "" {
+			httpx.Error(w, 400, "path required")
+			return
 		}
 		var manual []ScannedGame
 		c.db.Get("manualGames", &manual)
+		for _, g := range manual {
+			if g.ExePath == exe {
+				// Picking the same file again gives back the game it added.
+				c.scanGames()
+				httpx.JSON(w, map[string]any{"addGame": g})
+				return
+			}
+		}
+		if p.Name == "" {
+			p.Name = strings.TrimSuffix(filepath.Base(exe), filepath.Ext(exe))
+		}
 		id := "manual-" + httpx.RandomToken(6)
-		manual = append(manual, ScannedGame{ID: id, Name: p.Name, ExePath: p.ExePath, Directory: filepath.Dir(p.ExePath), UniqueIdentifier: id, ScannerID: scannerManual})
+		g := ScannedGame{ID: id, Name: p.Name, ExePath: exe, Directory: filepath.Dir(exe),
+			LauncherExecutables: []string{}, UniqueIdentifier: id, ScannerID: scannerManual, Tags: []string{}}
+		manual = append(manual, g)
 		c.db.Set("manualGames", manual)
 		c.scanGames()
-		httpx.JSON(w, map[string]any{"id": id})
+		httpx.JSON(w, map[string]any{"addGame": g})
 	})
 }
 
