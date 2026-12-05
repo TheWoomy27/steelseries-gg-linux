@@ -236,10 +236,21 @@ func (e *Engine) miscRoutes() {
 		httpx.JSON(w, map[string]any{"mmDeviceIds": map[string]any{}})
 	})
 	for _, p := range []string{"/v1/audioLite/setupDevice", "/v1/audioLite/setupChat", "/v1/audioLite/loopback/start", "/v1/audioLite/loopback/stop",
+		"/v1/audioLite/onboardingDeviceFinished",
 		"/v1/audioSamplePlayer/play", "/v1/audioSamplePlayer/stop", "/backgroundInstall/{id}"} {
 		s.Handle("POST "+p, func(w http.ResponseWriter, r *http.Request) { httpx.OK(w) })
 	}
 	s.Handle("GET /v1/audioLite/loopback/status", func(w http.ResponseWriter, r *http.Request) { httpx.JSON(w, map[string]any{"running": false}) })
+
+	// GG 125's Smart DPI: a mouse DPI the Windows Engine switches to while
+	// one of its supported games runs. ggd lists no supported games, so
+	// the mouse keeps its own DPI; the page's settings are accepted.
+	s.Handle("GET /v1/smartdpi/supported-games", func(w http.ResponseWriter, r *http.Request) {
+		httpx.JSON(w, map[string]any{"supported_games": []any{}})
+	})
+	for _, p := range []string{"/v1/smartdpi/config/{id}/settings", "/v1/smartdpi/runtime/config", "/v1/smartdpi/runtime/tokens"} {
+		s.Handle("POST "+p, func(w http.ResponseWriter, r *http.Request) { httpx.OK(w) })
+	}
 }
 
 // gameSenseRoutes serves the public GameSense API on the plain HTTP

@@ -192,6 +192,7 @@ func (e *Engine) routes() {
 	})
 	s.Handle("DELETE /configuration/{cid}", func(w http.ResponseWriter, r *http.Request) {
 		e.db.Exec(`UPDATE configurations SET is_deleted = 1, active = 0 WHERE id = ?`, r.PathValue("cid"))
+		e.configDeleted(r.PathValue("cid"))
 		httpx.OK(w)
 	})
 	s.Handle("POST /configuration/validate", func(w http.ResponseWriter, r *http.Request) {

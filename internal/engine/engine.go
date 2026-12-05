@@ -62,6 +62,7 @@ type Engine struct {
 	autoFlatten   func() bool    // Sonar handles EQ (see flatten.go)
 
 	onConfigSelected func(deviceID int, configID string) // see quickset.go
+	onConfigDeleted  func(configID string)
 }
 
 // SetSubAppSource lets the Engine's /subApps mirror the GG core's list;

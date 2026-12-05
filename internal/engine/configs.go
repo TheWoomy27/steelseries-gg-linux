@@ -272,13 +272,15 @@ func (e *Engine) markManaged(deviceID int) {
 }
 
 // DeployConfigByID activates a configuration and writes it to its device
-// (used by GG loadouts).
-func (e *Engine) DeployConfigByID(id string) {
+// (used by GG loadouts). It is false when there is no such configuration
+// or it was deleted: a profile can still name one the user deleted.
+func (e *Engine) DeployConfigByID(id string) bool {
 	c, err := e.configByID(id)
-	if err != nil {
-		return
+	if err != nil || c.IsDeleted != 0 {
+		return false
 	}
 	e.deployConfig(c, false)
+	return true
 }
 
 func (e *Engine) deployConfig(c *config, force bool) error {

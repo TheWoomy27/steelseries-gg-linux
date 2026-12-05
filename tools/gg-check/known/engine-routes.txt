@@ -56,13 +56,13 @@ GET /subApps
 GET /systemSettings/mouse
 GET /v1/audioLite/deviceMetadata
 GET /v1/audioLite/deviceStatus
-GET /v1/audioLite/devices
 GET /v1/audioLite/loopback/status
 GET /v1/audioLite/status
 GET /v1/connectedDevices
 GET /v1/device/([a-zA-Z0-9_-]+)/shouldFlattenEQ
 GET /v1/loadouts/configs/createdFrom/(
 GET /v1/mmDevicesMetadata
+GET /v1/smartdpi/supported-games
 GET /v1/wirelessDeviceConnectionStatus
 GET /v2/device/config/loadout
 GET /v2/subAppActions/([0-9]+)/bindableActions
@@ -170,6 +170,7 @@ POST /systemSettings/setDefaultMouseSettings
 POST /systemSettings/setMouse
 POST /v1/audioLite/loopback/start
 POST /v1/audioLite/loopback/stop
+POST /v1/audioLite/onboardingDeviceFinished
 POST /v1/audioLite/setupChat
 POST /v1/audioLite/setupDevice
 POST /v1/audioSamplePlayer/play
@@ -178,6 +179,9 @@ POST /v1/device/([a-zA-Z0-9_-]+)/flattenEQ
 POST /v1/device/settings
 POST /v1/loadouts/configs/(
 POST /v1/refreshWirelessDeviceConnectionStatus
+POST /v1/smartdpi/config/(
+POST /v1/smartdpi/runtime/config
+POST /v1/smartdpi/runtime/tokens
 POST /v2/loadouts/configs/(
 POST /v2/loadouts/presets/(
 POST /v2/subAppActions

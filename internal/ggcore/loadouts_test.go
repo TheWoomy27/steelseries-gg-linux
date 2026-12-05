@@ -1,8 +1,10 @@
 package ggcore
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"ggl/internal/httpx"
@@ -43,5 +45,40 @@ func TestDeployLoadoutRoute(t *testing.T) {
 	c.srv.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/v1/loadouts/profiles/enable", nil))
 	if st := c.loadLoadouts(); w.Code != http.StatusOK || !st.ProfilesEnabled {
 		t.Errorf("profiles/enable: %d, enabled %v", w.Code, st.ProfilesEnabled)
+	}
+}
+
+// The client reads a new custom profile's id from /loadouts/addCustom and
+// deploys it; a deleted configuration leaves the profiles that held it.
+func TestCustomProfileAndDeletedConfig(t *testing.T) {
+	c := testCore(t)
+	c.srv = httpx.NewServer("gg", "")
+	c.loadoutRoutes()
+	w := httptest.NewRecorder()
+	c.srv.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/loadouts/addCustom", strings.NewReader(`{"name":"Work","binding":"1"}`)))
+	var got struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || got.ID == "" {
+		t.Fatalf("addCustom: %d %s", w.Code, w.Body)
+	}
+	if !c.deployLoadout(got.ID, true, "loadoutSwitchedManual") {
+		t.Fatal("the new profile does not deploy")
+	}
+
+	c.withLoadouts(func(st *loadoutState) (any, int) {
+		l := findLoadout(st, got.ID)
+		l.Configs = []LoadoutConfig{
+			{ConfigType: "engine", ConfigMetadata: "7", ConfigID: "gone"},
+			{ConfigType: "engine", ConfigMetadata: "8", ConfigID: "kept"},
+			{ConfigType: "prism", ConfigID: "gone"},
+		}
+		return nil, 200
+	})
+	c.ForgetConfig("engine", "gone")
+	st := c.loadLoadouts()
+	cfgs := findLoadout(&st, got.ID).Configs
+	if len(cfgs) != 2 || cfgs[0].ConfigID != "kept" || cfgs[1].ConfigType != "prism" {
+		t.Errorf("configs after the deletion: %+v", cfgs)
 	}
 }

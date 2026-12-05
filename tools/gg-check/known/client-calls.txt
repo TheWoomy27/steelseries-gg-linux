@@ -139,6 +139,9 @@ call testFlags
 call user
 call v1/connectedDevices
 call v1/refreshWirelessDeviceConnectionStatus
+call v1/smartdpi/config/{}/settings
+call v1/smartdpi/runtime/config
+call v1/smartdpi/runtime/tokens
 call value
 call valueAllowUnset
 call valueUpdate
@@ -207,6 +210,7 @@ ggHttpServer /whatsnew/bucketContent/content
 ggHttpServer /{}
 httpServer /analytics/track
 httpServer /application_setting
+httpServer /configuration/{}
 httpServer /device/onboarding
 httpServer /devices
 httpServer /loadouts/presets/{}/createAndDeploy
@@ -218,10 +222,10 @@ httpServer /subApps
 httpServer /user
 httpServer /v1/audioLite/deviceMetadata
 httpServer /v1/audioLite/deviceStatus
-httpServer /v1/audioLite/devices
 httpServer /v1/audioLite/loopback/start
 httpServer /v1/audioLite/loopback/status
 httpServer /v1/audioLite/loopback/stop
+httpServer /v1/audioLite/onboardingDeviceFinished
 httpServer /v1/audioLite/setupChat
 httpServer /v1/audioLite/setupDevice
 httpServer /v1/audioLite/status

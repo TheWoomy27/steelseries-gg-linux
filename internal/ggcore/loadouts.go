@@ -1,6 +1,7 @@
 package ggcore
 
 import (
+	"log/slog"
 	"net/http"
 	"strconv"
 	"sync"
@@ -212,7 +213,13 @@ func (c *Core) deployLoadout(id string, manual bool, overlay string) bool {
 	// services through the loadoutChanged hook.
 	for _, cfg := range cfgs {
 		if cfg.ConfigType == "engine" || cfg.ConfigType == "" {
-			c.eng.DeployConfigByID(cfg.ConfigID)
+			if cfg.ConfigID != "" && !c.eng.DeployConfigByID(cfg.ConfigID) {
+				// Deleted since the profile took it (or before ggd
+				// forgot deleted configurations): the device keeps its
+				// configuration.
+				slog.Info("quickset: profile's configuration is gone", "profile", name, "config", cfg.ConfigID)
+				c.ForgetConfig("engine", cfg.ConfigID)
+			}
 		}
 	}
 	if fn := c.hooks().loadoutChanged; fn != nil {
@@ -363,7 +370,9 @@ func (c *Core) loadoutRoutes() {
 		if p.Binding != "" {
 			b = &Binding{Type: "custom", Value: p.Binding, Data: BindingData{Name: p.Name}}
 		}
-		return map[string]any{"loadout": newLoadout(st, p.Name, b)}, 200
+		// The client reads the new profile's id, then deploys it.
+		l := newLoadout(st, p.Name, b)
+		return map[string]any{"id": l.ID, "loadout": l}, 200
 	}))
 	for _, prefix := range []string{"", "/v1"} {
 		s.Handle("POST "+prefix+"/loadouts/profiles/enable", func(w http.ResponseWriter, r *http.Request) {

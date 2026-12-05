@@ -104,6 +104,7 @@ func (c *Core) Broadcast(event string, data any) {
 
 func (c *Core) Run(ctx context.Context) {
 	c.eng.OnConfigSelected(c.selectedOutsideQuickset)
+	c.eng.OnConfigDeleted(func(id string) { c.ForgetConfig("engine", id) })
 	go c.watchGames(ctx)
 	<-ctx.Done()
 	c.recorder.Stop()

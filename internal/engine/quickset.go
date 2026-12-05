@@ -44,3 +44,20 @@ func (e *Engine) configSelected(c *config) {
 		fn(c.DeviceID, c.ID)
 	}
 }
+
+// OnConfigDeleted registers fn for configurations the user deletes, which
+// QuickSet profiles must stop naming.
+func (e *Engine) OnConfigDeleted(fn func(configID string)) {
+	e.mu.Lock()
+	e.onConfigDeleted = fn
+	e.mu.Unlock()
+}
+
+func (e *Engine) configDeleted(id string) {
+	e.mu.Lock()
+	fn := e.onConfigDeleted
+	e.mu.Unlock()
+	if fn != nil {
+		fn(id)
+	}
+}

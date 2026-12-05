@@ -155,6 +155,29 @@ func (c *Core) ReplaceConfig(typ, oldID, newID string) {
 	})
 }
 
+// ForgetConfig takes a configuration out of every profile that holds it,
+// when it was deleted; those profiles leave the device as it is.
+func (c *Core) ForgetConfig(typ, id string) {
+	if id == "" {
+		return
+	}
+	c.withLoadouts(func(st *loadoutState) (any, int) {
+		changed := false
+		for i := range st.Loadouts {
+			l := &st.Loadouts[i]
+			n := len(l.Configs)
+			l.Configs = slices.DeleteFunc(l.Configs, func(x LoadoutConfig) bool {
+				return x.ConfigID == id && (x.ConfigType == typ || typ == "engine" && x.ConfigType == "")
+			})
+			changed = changed || len(l.Configs) != n
+		}
+		if !changed {
+			return nil, 304
+		}
+		return nil, 200
+	})
+}
+
 func hasConfig(cfgs []LoadoutConfig, typ, metadata string) bool {
 	return slices.ContainsFunc(cfgs, func(x LoadoutConfig) bool { return x.ConfigType == typ && x.ConfigMetadata == metadata })
 }

@@ -2,6 +2,8 @@ package engine
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -9,6 +11,7 @@ import (
 
 	"ggl/internal/devicert"
 	"ggl/internal/events"
+	"ggl/internal/httpx"
 	"ggl/internal/store"
 )
 
@@ -130,5 +133,26 @@ func TestReconnectKeepsManagedConfig(t *testing.T) {
 	}
 	if len(tr.sent) != 1 || tr.sent[0][2] != 0xf4 || tr.sent[0][3] != 0x01 {
 		t.Errorf("wrote %x, want the 500 DPI (f401)", tr.sent)
+	}
+}
+
+// A QuickSet profile can still name a configuration the user deleted: it
+// is not deployed, and the GG core hears of the deletion.
+func TestDeployDeletedConfig(t *testing.T) {
+	e := syncEngine(t, `{}`)
+	e.srv = httpx.NewServer("engine", "")
+	e.routes()
+	var forgot string
+	e.OnConfigDeleted(func(id string) { forgot = id })
+	w := httptest.NewRecorder()
+	e.srv.ServeHTTP(w, httptest.NewRequest(http.MethodDelete, "/configuration/c1", nil))
+	if w.Code != http.StatusOK || forgot != "c1" {
+		t.Fatalf("DELETE: %d, core told of %q", w.Code, forgot)
+	}
+	if e.DeployConfigByID("c1") {
+		t.Error("deployed a deleted configuration")
+	}
+	if e.DeployConfigByID("missing") {
+		t.Error("deployed a configuration that does not exist")
 	}
 }
