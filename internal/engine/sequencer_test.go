@@ -99,3 +99,43 @@ func TestSequencerOverlappingPlaysLeaveNoAnimation(t *testing.T) {
 		t.Errorf("%d frames written after the device's animations were stopped", more)
 	}
 }
+
+// While PrismSync lights a device its configuration's colour animations
+// stop: they wrote over PrismSync's frames and the LEDs flickered between
+// the two (an Aerox 9 after a QuickSet profile deployed its
+// configuration). Pictures for a screen keep playing.
+func TestSequencerStopColors(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "test.lsp"), []byte(sequencerSpec), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tr := &gatedTransport{entered: make(chan struct{}), release: make(chan struct{})}
+	close(tr.release)
+	rt, err := devicert.New(dir, dir, tr, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := rt.Device(0x10380001)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cycle := map[string]any{"data": []any{[]any{255.0, 0.0, 0.0}, []any{0.0, 255.0, 0.0}}}
+	if !isColorSequence(cycle) || isColorSequence(map[string]any{"data": []any{make([]any, 640)}}) || isColorSequence(map[string]any{"data": []any{}}) {
+		t.Fatal("isColorSequence tells colours from pictures wrong")
+	}
+	s := newSequencer()
+	if err := s.Play(d, "color", nil, cycle); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(150 * time.Millisecond)
+	if tr.count() < 2 {
+		t.Fatalf("the animation wrote %d frames", tr.count())
+	}
+	s.StopColors(d.ID)
+	time.Sleep(100 * time.Millisecond) // a frame in flight may still land
+	n := tr.count()
+	time.Sleep(200 * time.Millisecond)
+	if more := tr.count() - n; more > 0 {
+		t.Errorf("%d colour frames written after StopColors", more)
+	}
+}

@@ -3,6 +3,7 @@ package engine
 import (
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -16,9 +17,47 @@ import (
 type sequencer struct {
 	mu      sync.Mutex
 	running map[string]chan struct{}
+	colors  map[string]bool // running animations that are lighting colours
 }
 
-func newSequencer() *sequencer { return &sequencer{running: map[string]chan struct{}{}} }
+func newSequencer() *sequencer {
+	return &sequencer{running: map[string]chan struct{}{}, colors: map[string]bool{}}
+}
+
+// isColorSequence reports whether a sequence setting's frames are lighting
+// colours ({"data": [[r,g,b], ...]}), as opposed to pictures for a screen.
+func isColorSequence(value any) bool {
+	m, _ := value.(map[string]any)
+	frames, _ := m["data"].([]any)
+	if len(frames) == 0 {
+		return false
+	}
+	switch f := frames[0].(type) {
+	case []any:
+		return len(f) == 3 || len(f) == 4
+	case map[string]any:
+		_, ok := f["red"]
+		return ok
+	}
+	return false
+}
+
+// StopColors ends a device's lighting colour animations, leaving the
+// rest (a screen's pictures) playing.
+func (s *sequencer) StopColors(id uint32) {
+	prefix := fmt.Sprintf("%x/", id)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k := range s.colors {
+		if strings.HasPrefix(k, prefix) {
+			if ch, ok := s.running[k]; ok {
+				close(ch)
+				delete(s.running, k)
+			}
+			delete(s.colors, k)
+		}
+	}
+}
 
 func frameValues(frame any) map[string]any {
 	switch f := frame.(type) {
@@ -46,6 +85,7 @@ func (s *sequencer) StopDevice(id uint32) {
 		if len(k) > len(prefix) && k[:len(prefix)] == prefix {
 			close(ch)
 			delete(s.running, k)
+			delete(s.colors, k)
 		}
 	}
 }
@@ -60,6 +100,7 @@ func (s *sequencer) start(key string) chan struct{} {
 		close(ch)
 	}
 	s.running[key] = stop
+	delete(s.colors, key)
 	return stop
 }
 
@@ -70,6 +111,7 @@ func (s *sequencer) end(key string, stop chan struct{}) {
 	if s.running[key] == stop {
 		close(stop)
 		delete(s.running, key)
+		delete(s.colors, key)
 	}
 }
 
@@ -91,6 +133,13 @@ func (s *sequencer) Play(d *devicert.Decl, api string, seq *devicert.Sequence, v
 	if err := d.WriteApi(api, frameValues(frames[0])); err != nil {
 		s.end(key, stop)
 		return err
+	}
+	if isColorSequence(value) {
+		s.mu.Lock()
+		if s.running[key] == stop {
+			s.colors[key] = true
+		}
+		s.mu.Unlock()
 	}
 	step := time.Duration(d.SequenceStepMs) * time.Millisecond
 	if step <= 0 {
