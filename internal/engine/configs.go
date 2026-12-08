@@ -55,6 +55,9 @@ func scanConfig(row interface{ Scan(...any) error }) (*config, error) {
 	if err != nil {
 		return nil, err
 	}
+	// ggd keeps no configuration in a device's onboard profile slots. The
+	// client reads 0 as slot 0 and then won't delete the configuration.
+	c.OnboardProfileSlot = -1
 	if s, ok := sse.(string); ok && s != "0" {
 		c.OnDeploySseCmdID = s
 	}

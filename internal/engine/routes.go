@@ -191,8 +191,15 @@ func (e *Engine) routes() {
 		httpx.JSON(w, map[string]any{"configuration": c})
 	})
 	s.Handle("DELETE /configuration/{cid}", func(w http.ResponseWriter, r *http.Request) {
-		e.db.Exec(`UPDATE configurations SET is_deleted = 1, active = 0 WHERE id = ?`, r.PathValue("cid"))
-		e.configDeleted(r.PathValue("cid"))
+		id := r.PathValue("cid")
+		e.db.Exec(`UPDATE configurations SET is_deleted = 1, active = 0 WHERE id = ?`, id)
+		e.configDeleted(id)
+		// The device window removes the configuration from its list, but
+		// it deletes after switching away from it, and that switch's
+		// reloadConfigs may have brought the list back first.
+		if c, err := e.configByID(id); err == nil {
+			e.emit("reloadConfigs", map[string]any{"id": c.DeviceID})
+		}
 		httpx.OK(w)
 	})
 	s.Handle("POST /configuration/validate", func(w http.ResponseWriter, r *http.Request) {

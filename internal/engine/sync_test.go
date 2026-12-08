@@ -142,6 +142,11 @@ func TestDeployDeletedConfig(t *testing.T) {
 	e := syncEngine(t, `{}`)
 	e.srv = httpx.NewServer("engine", "")
 	e.routes()
+	// GG's device window won't delete a configuration it thinks is in
+	// an onboard profile slot (0 or more).
+	if c, err := e.configByID("c1"); err != nil || c.OnboardProfileSlot != -1 {
+		t.Fatalf("onboard slot %v, %v; want -1", c, err)
+	}
 	var forgot string
 	e.OnConfigDeleted(func(id string) { forgot = id })
 	w := httptest.NewRecorder()
