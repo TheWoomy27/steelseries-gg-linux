@@ -310,7 +310,7 @@ func (e *Engine) rewatchSoft() {
 				for _, f := range desc.Extra {
 					extraIDs[f.ReportID] = true
 				}
-				heldKeys, heldButtons, heldExtra := map[uint8]map[uint8]bool{}, map[uint8]map[uint8]bool{}, map[uint8]map[uint8]bool{}
+				heldKeys, heldButtons, heldExtra := map[uint8]map[uint8]bool{}, map[uint8]map[uint8]bool{}, map[uint8]map[uint32]bool{}
 				binds := binds
 				name := l.cat.Name
 				logged := false
@@ -326,7 +326,7 @@ func (e *Engine) rewatchSoft() {
 							slog.Info("extra mouse buttons in the pointer report", "device", name, "report", fmt.Sprintf("% x", r))
 							logged = true
 						}
-						edges(heldExtra[id], now, func(bit uint8, down bool) { e.extraEdge(binds, bit, down) })
+						edges(heldExtra[id], now, func(bit uint32, down bool) { e.extraEdge(binds, bit, down) })
 						heldExtra[id] = now
 					}
 					if keyIDs[id] {
@@ -348,8 +348,8 @@ func (e *Engine) rewatchSoft() {
 	st.mu.Unlock()
 }
 
-func set(xs []uint8) map[uint8]bool {
-	m := make(map[uint8]bool, len(xs))
+func set[T comparable](xs []T) map[T]bool {
+	m := make(map[T]bool, len(xs))
 	for _, x := range xs {
 		m[x] = true
 	}
@@ -357,7 +357,7 @@ func set(xs []uint8) map[uint8]bool {
 }
 
 // edges calls fn for each key that went down or up between two reports.
-func edges(before, now map[uint8]bool, fn func(uint8, bool)) {
+func edges[T comparable](before, now map[T]bool, fn func(T, bool)) {
 	for k := range now {
 		if !before[k] {
 			fn(k, true)
@@ -381,9 +381,9 @@ func (e *Engine) keyEdge(binds []*softBinding, usage uint8, down bool) {
 // extraEdge runs the bindings of a mouse's extra button (trigger type
 // 13, by its bit). GG switches such a button's own output off when it is
 // bound, and the mouse reports it in its vendor byte only.
-func (e *Engine) extraEdge(binds []*softBinding, bit uint8, down bool) {
+func (e *Engine) extraEdge(binds []*softBinding, bit uint32, down bool) {
 	for _, b := range binds {
-		if b.trig.Type == 13 && b.trig.HIDCode == uint16(bit) {
+		if b.trig.Type == 13 && uint32(b.trig.HIDCode) == bit {
 			e.trigger(b, down)
 		}
 	}

@@ -241,22 +241,29 @@ func (d Descriptor) PressedButtons(r []byte) []uint8 {
 }
 
 // ExtraButtons decodes the extra buttons held down in a pointer report
-// (report ID first), as their bits (1, 2, 4...).
-func (d Descriptor) ExtraButtons(r []byte) []uint8 {
+// (report ID first), as GG numbers them: the bits of the vendor bytes
+// after the first, counted through (1, 2, 4... 128 in the second byte,
+// 256, 512... in the third). The Aerox 9 reports its side buttons 7 and
+// 10 in that third byte.
+func (d Descriptor) ExtraButtons(r []byte) []uint32 {
 	if len(r) == 0 {
 		return nil
 	}
 	id, data := r[0], r[1:]
-	var out []uint8
+	var out []uint32
 	for _, f := range d.Extra {
-		at := f.BitOffset/8 + 1
-		if f.ReportID != id || f.BitOffset%8 != 0 || f.Count < 2 || at >= len(data) {
+		if f.ReportID != id || f.BitOffset%8 != 0 || f.Count < 2 {
 			continue
 		}
-		b := data[at]
-		for bit := uint8(1); bit != 0; bit <<= 1 {
-			if b&bit != 0 {
-				out = append(out, bit)
+		for k := 1; k < f.Count && k <= 4; k++ {
+			at := f.BitOffset/8 + k
+			if at >= len(data) {
+				break
+			}
+			for bit := 0; bit < 8; bit++ {
+				if data[at]&(1<<bit) != 0 {
+					out = append(out, 1<<(8*(k-1)+bit))
+				}
 			}
 		}
 	}

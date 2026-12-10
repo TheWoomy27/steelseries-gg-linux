@@ -25,8 +25,9 @@ body:
     attributes:
       label: Report
       description: |
-        Run `ggctl report` and drag the file it writes here. For device problems, turn on debug logging first:
+        Run `ggctl report` and drag the file it writes here. With the AppImage, run it through the AppImage:
+        `./SteelSeries_GG-*-x86_64.AppImage ggctl report`. For device problems, turn on debug logging first:
         `systemctl --user set-environment GG_LINUX_DEBUG=1 && systemctl --user restart steelseries-ggd`,
-        then do the thing that fails, then run `ggctl report`.
+        then do the thing that fails, then run the report again.
     validations:
       required: true

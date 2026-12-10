@@ -32,7 +32,13 @@ func TestExtraButtons(t *testing.T) {
 		t.Errorf("left click buttons %v", got)
 	}
 	ninth := []byte{0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01, 0, 0, 0}
-	if got := d.ExtraButtons(ninth); !reflect.DeepEqual(got, []uint8{1}) {
+	if got := d.ExtraButtons(ninth); !reflect.DeepEqual(got, []uint32{1}) {
 		t.Errorf("first extra button %v", got)
+	}
+	// The Aerox 9's side buttons 7 and 10 (GG's 256 and 512) are in the
+	// next byte, with side button 5 (16) held too.
+	sides := []byte{0, 0, 0, 0, 0, 0, 0, 0, 0, 0x10, 0x03, 0, 0}
+	if got := d.ExtraButtons(sides); !reflect.DeepEqual(got, []uint32{16, 256, 512}) {
+		t.Errorf("side buttons across two bytes %v", got)
 	}
 }
