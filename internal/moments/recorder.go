@@ -487,13 +487,15 @@ func (r *ringRecorder) save(ctx context.Context, seconds float64, out string) er
 	}
 	args := []string{"-f", "concat", "-safe", "0", "-i", lp}
 	if r.audio > 1 {
-		// The mix first (what players play), then each source.
+		// The mix first, then each source; the first source plays by
+		// default (see sourceDefaultArgs).
 		var in string
 		for i := 0; i < r.audio; i++ {
 			in += fmt.Sprintf("[0:a:%d]", i)
 		}
 		args = append(args, "-filter_complex", fmt.Sprintf("%samix=inputs=%d:normalize=0:dropout_transition=0[mix]", in, r.audio),
 			"-map", "0:v", "-map", "[mix]", "-map", "0:a", "-c", "copy", "-c:a:0", "aac", "-b:a:0", r.bitrate)
+		args = append(args, sourceDefaultArgs(r.audio+1)...)
 	} else {
 		args = append(args, "-map", "0", "-c", "copy")
 	}

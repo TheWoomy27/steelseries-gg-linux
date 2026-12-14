@@ -24,7 +24,10 @@ type mediaInfo struct {
 	AudioStreams  int
 	AudioRate     int
 	AudioBitrate  int // bits per second, of the first audio stream
-	Keyframes     []float64
+	// AudioDefault is the index (among the audio streams) of the one
+	// marked default, which players and GG's editor play; -1 for none.
+	AudioDefault int
+	Keyframes    []float64
 }
 
 func runFF(ctx context.Context, name string, args ...string) ([]byte, error) {
@@ -77,12 +80,15 @@ func probe(ctx context.Context, path string) (mediaInfo, error) {
 			RFrameRate   string `json:"r_frame_rate"`
 			BitRate      string `json:"bit_rate"`
 			SampleRate   string `json:"sample_rate"`
+			Disposition  struct {
+				Default int `json:"default"`
+			} `json:"disposition"`
 		} `json:"streams"`
 	}
 	if err := json.Unmarshal(out, &p); err != nil {
 		return mediaInfo{}, err
 	}
-	var m mediaInfo
+	m := mediaInfo{AudioDefault: -1}
 	m.Duration, _ = strconv.ParseFloat(p.Format.Duration, 64)
 	for _, s := range p.Streams {
 		switch s.CodecType {
@@ -100,6 +106,9 @@ func probe(ctx context.Context, path string) (mediaInfo, error) {
 			if m.AudioStreams == 0 {
 				m.AudioRate, _ = strconv.Atoi(s.SampleRate)
 				m.AudioBitrate, _ = strconv.Atoi(s.BitRate)
+			}
+			if s.Disposition.Default != 0 && m.AudioDefault < 0 {
+				m.AudioDefault = m.AudioStreams
 			}
 			m.AudioStreams++
 		}
@@ -438,6 +447,9 @@ func extractTracks(ctx context.Context, c Clip, indexes []int, dir string) ([]ex
 	if err != nil {
 		return nil, err
 	}
+	if err := playFirstSource(ctx, c, info); err != nil {
+		slog.Warn("moments: marking the clip's first track default", "clip", c.Path, "err", err)
+	}
 	offset := max(info.AudioStreams-len(c.AudioTracksProps), 0)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
@@ -498,4 +510,43 @@ func montage(ctx context.Context, clips []Clip, out string, crf int) error {
 		return err
 	}
 	return ffmpeg(ctx, args...)
+}
+
+// sourceDefaultArgs mark which of a clip's audio streams players play,
+// for clips that carry the mix first and each source after it. GG's editor
+// plays the first source (Game) from the video itself and the others
+// beside it, as Windows clips lay them out; with the mix as the default,
+// the preview played chat and mic twice. The mix stays in the file,
+// labelled, for players that let you pick a track; exports mix the
+// sources themselves.
+func sourceDefaultArgs(audioStreams int) []string {
+	args := []string{"-metadata:s:a:0", "title=All audio", "-metadata:s:a:0", "handler_name=All audio"}
+	for i := 0; i < audioStreams; i++ {
+		d := "0"
+		if i == 1 {
+			d = "default"
+		}
+		args = append(args, fmt.Sprintf("-disposition:a:%d", i), d)
+	}
+	return args
+}
+
+// playFirstSource gives a clip recorded before ggd marked the first source
+// default (see sourceDefaultArgs) that mark, rewriting the file's
+// container only.
+func playFirstSource(ctx context.Context, c Clip, info mediaInfo) error {
+	offset := info.AudioStreams - len(c.AudioTracksProps)
+	if offset != 1 || len(c.AudioTracksProps) < 2 || info.AudioDefault == 1 {
+		return nil
+	}
+	tmp := c.Path + ".gg-linux.tmp.mp4"
+	args := append([]string{"-i", c.Path, "-map", "0", "-c", "copy"}, sourceDefaultArgs(info.AudioStreams)...)
+	if err := ffmpeg(ctx, append(args, "-movflags", "+faststart", tmp)...); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	if fi, err := os.Stat(c.Path); err == nil {
+		os.Chtimes(tmp, fi.ModTime(), fi.ModTime())
+	}
+	return os.Rename(tmp, c.Path)
 }

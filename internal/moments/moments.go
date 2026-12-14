@@ -126,7 +126,10 @@ func (s *Service) SetActive(on bool) {
 	s.mu.Unlock()
 	if changed {
 		if on {
-			go s.scanLibrary()
+			go func() {
+				s.scanLibrary()
+				s.markSourceDefaults()
+			}()
 		}
 		s.reconcile()
 		s.captureChanged()
@@ -605,6 +608,40 @@ func (s *Service) addClip(ctx context.Context, c *Clip) error {
 	}
 	s.ws.Broadcast("newClipCreated", c)
 	return nil
+}
+
+// markSourceDefaults gives the clips recorded before ggd marked their
+// first source the default track that mark (see sourceDefaultArgs), once,
+// so GG's editor plays them right the first time they are opened.
+func (s *Service) markSourceDefaults() {
+	var done bool
+	if s.lib.get("sourceDefaultsMarked", &done) && done {
+		return
+	}
+	clips, err := s.lib.clips()
+	if err != nil {
+		return
+	}
+	n := 0
+	for _, c := range clips {
+		if s.ctx.Err() != nil {
+			return
+		}
+		ctx, cancel := context.WithTimeout(s.ctx, 2*time.Minute)
+		info, err := probe(ctx, c.Path)
+		if err == nil && info.AudioDefault != 1 && info.AudioStreams-len(c.AudioTracksProps) == 1 {
+			if err := playFirstSource(ctx, c, info); err != nil {
+				slog.Warn("moments: marking the clip's first track default", "clip", c.Path, "err", err)
+			} else {
+				n++
+			}
+		}
+		cancel()
+	}
+	if n > 0 {
+		slog.Info("moments: clips now play their first source by default", "count", n)
+	}
+	s.lib.set("sourceDefaultsMarked", true)
 }
 
 // scanLibrary adds videos in the capture directory that the library

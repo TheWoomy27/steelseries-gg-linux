@@ -134,6 +134,10 @@ func TestRecordClipEdit(t *testing.T) {
 	if info.AudioStreams != 3 || len(c.AudioTracksProps) != 2 {
 		t.Errorf("clip has %d audio streams and %d track props, want the mix and 2 sources", info.AudioStreams, len(c.AudioTracksProps))
 	}
+	// GG's editor plays the default track as the first source (Game).
+	if info.AudioDefault != 1 {
+		t.Errorf("default audio stream %d, want 1 (the first source)", info.AudioDefault)
+	}
 	if !strings.HasPrefix(c.Path, filepath.Join(capture, "Desktop")+"/") || c.ThumbnailPath == "" || c.Game.Name != desktopGameName {
 		t.Errorf("clip: %+v", c)
 	}
@@ -154,7 +158,7 @@ func TestRecordClipEdit(t *testing.T) {
 		t.Fatal(err)
 	}
 	ti, _ := probe(ctx, tc.Path)
-	if ti.Duration < 2.2 || ti.Duration > 2.8 || ti.AudioStreams != 3 || tc.TriggerType != "trimmed" || tc.Name != "Nice" {
+	if ti.Duration < 2.2 || ti.Duration > 2.8 || ti.AudioStreams != 3 || ti.AudioDefault != 1 || tc.TriggerType != "trimmed" || tc.Name != "Nice" {
 		t.Errorf("trimmed clip: %.2fs %d audio streams %+v", ti.Duration, ti.AudioStreams, tc)
 	}
 
@@ -314,5 +318,35 @@ func TestTrackNames(t *testing.T) {
 	}
 	if want := []string{"Game", "Chat", "Mic", "Track 4"}; strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("tracks %v, want %v", got, want)
+	}
+}
+
+// A clip recorded before ggd marked its first source default (the mix
+// played in GG's editor as the Game track, so chat and mic played twice)
+// gets the mark when the editor extracts its tracks; nothing else changes.
+func TestPlayFirstSource(t *testing.T) {
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("no ffmpeg")
+	}
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "old.mp4")
+	err := ffmpeg(ctx, "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:d=2",
+		"-f", "lavfi", "-i", "sine=f=440:d=2", "-f", "lavfi", "-i", "sine=f=880:d=2",
+		"-filter_complex", "[1:a][2:a]amix=inputs=2[mix]", "-map", "0:v", "-map", "[mix]", "-map", "1:a", "-map", "2:a",
+		"-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := probe(ctx, path)
+	if err != nil || before.AudioDefault != 0 {
+		t.Fatalf("old layout: default %d, %v", before.AudioDefault, err)
+	}
+	c := Clip{ID: "old", Path: path, AudioTracksProps: []AudioTrackProps{{Name: "Game", Volume: 1}, {Name: "Mic", Volume: 1}}}
+	if _, err := extractTracks(ctx, c, []int{1}, t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	after, err := probe(ctx, path)
+	if err != nil || after.AudioDefault != 1 || after.AudioStreams != 3 || after.Duration < 1.9 {
+		t.Fatalf("after: %+v, %v", after, err)
 	}
 }
