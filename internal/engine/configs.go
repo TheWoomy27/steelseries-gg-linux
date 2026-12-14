@@ -328,11 +328,11 @@ func (e *Engine) deploy(l *liveDevice, settings map[string]any, force, saveToFla
 	sort.Strings(keys)
 	var errs []string
 	written := 0
-	lit := e.prismLit(l.dbID)
+	lit := e.prismLit(l.dbID) || e.otherLighting(l) != ""
 	for _, k := range keys {
 		if lit && isColorSequence(settings[k]) {
 			if api, _ := d.SequenceForSetting(k); api != "" {
-				continue // PrismSync lights the device
+				continue // PrismSync or another program lights the device
 			}
 		}
 		wrote, err := e.writeSetting(d, k, settings[k], force || d.AlwaysWriteAllSettings)

@@ -2,7 +2,9 @@ package engine
 
 import (
 	"log/slog"
+	"strings"
 	"sync"
+	"time"
 
 	"ggl/internal/devicert"
 	"ggl/internal/hid"
@@ -31,6 +33,72 @@ type prismState struct {
 	// lit are the devices (by Engine id) PrismSync lights now: their
 	// configuration's lighting animations wait until it gives them back.
 	lit map[int]bool
+	// others are the devices another program (OpenRGB) has open, by
+	// Engine id: what it is and when that was last looked at.
+	others map[int]otherApp
+}
+
+// otherApp is another program found holding a device's hidraw nodes.
+type otherApp struct {
+	name    string // "" for none
+	checked time.Time
+}
+
+// rgbApp picks, from the programs holding a device's hidraw nodes, a
+// lighting program GG steps aside for: OpenRGB or SignalRGB, which keep
+// open each device they control. Others that hold devices (Wine's device
+// host for any Wine program or Proton game, Steam) don't count.
+func rgbApp(holders []string) string {
+	for _, h := range holders {
+		switch l := strings.ToLower(h); {
+		case strings.HasPrefix(l, "openrgb"):
+			return "OpenRGB"
+		case strings.HasPrefix(l, "signalrgb"):
+			return "SignalRGB"
+		}
+	}
+	return ""
+}
+
+// otherLighting names the lighting program that has a device open besides
+// ggd (see rgbApp), such as OpenRGB, which keeps open each device it
+// controls; "" for none.
+// GG leaves the lighting of such a device to it, as the Windows GG does:
+// PrismSync's frames (refreshed every couple of seconds) and the
+// configuration's colour animations would write over its colours, and
+// the LEDs would blink between the two.
+func (e *Engine) otherLighting(l *liveDevice) string {
+	if e.hid == nil {
+		return ""
+	}
+	ps := &e.prism
+	ps.mu.Lock()
+	o, ok := ps.others[l.dbID]
+	ps.mu.Unlock()
+	if ok && time.Since(o.checked) < 2*time.Second {
+		return o.name
+	}
+	var paths []string
+	for _, d := range l.decls() {
+		for _, n := range e.hid.Devices(d.ID) {
+			paths = append(paths, n.Path)
+		}
+	}
+	name := rgbApp(hid.Holders(paths))
+	ps.mu.Lock()
+	if ps.others == nil {
+		ps.others = map[int]otherApp{}
+	}
+	ps.others[l.dbID] = otherApp{name: name, checked: time.Now()}
+	ps.mu.Unlock()
+	if name != o.name {
+		if name != "" {
+			slog.Info("prism: another program has the device; its lighting is left to it", "device", l.cat.Name, "program", name)
+		} else if ok {
+			slog.Info("prism: the other program let go of the device; GG lights it again", "device", l.cat.Name, "program", o.name)
+		}
+	}
+	return name
 }
 
 // prismLit reports whether PrismSync lights a device now.
@@ -173,6 +241,12 @@ func (e *Engine) PrismWrite(id int, writes []devicert.PrismWrite) error {
 	l.mu.Unlock()
 	if busy || away {
 		// A wireless device asleep takes frames again once it wakes.
+		return nil
+	}
+	if e.otherLighting(l) != "" {
+		for _, x := range l.decls() {
+			e.sequencer.StopColors(x.ID)
+		}
 		return nil
 	}
 	if e.setPrismLit(id, true) {
