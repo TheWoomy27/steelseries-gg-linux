@@ -2,6 +2,7 @@ package ggcore
 
 import (
 	"net/http"
+	"strings"
 
 	"ggl/internal/httpx"
 )
@@ -36,8 +37,68 @@ func (c *Core) pinnableTabs() []pinnableTab {
 	return tabs
 }
 
+// sideNavEntry is one of GG 126's side bar entries. With the apps tray on
+// (useEnableAppsTray), the side bar shows only pinned entries, besides
+// the page open; the others wait in the apps tray.
+type sideNavEntry struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	IsPinned bool   `json:"isPinned"`
+}
+
+// defaultSideNav are the side bar entries; each starts pinned as the
+// earlier GG's pinnable tab of its name was (pinnableTabs): Engine, Sonar
+// and Moments, and whatever else the user had pinned.
+var defaultSideNav = []sideNavEntry{
+	{ID: "08d12830-bc3c-427c-8f63-323091048d6a", Name: "Engine"},
+	{ID: "a866aabc-465d-4b2d-b726-38dfa1ba9c76", Name: "Sonar"},
+	{ID: "3a09d300-ae89-4367-8290-befdae0899e8", Name: "Moments"},
+	{ID: "863eb1ca-ba76-4745-973c-c9d9f8aada19", Name: "Aimtools"},
+	{ID: "0479d870-ba15-4179-8e82-de8e1efc0357", Name: "Giveaways"},
+	{ID: "73bfab95-7eca-4d0b-9aa6-042925a8e54a", Name: "News"},
+}
+
+func (c *Core) sideNav() []sideNavEntry {
+	var saved []sideNavEntry
+	c.db.Get("sideNav", &saved)
+	tabs := c.pinnableTabs()
+	out := append([]sideNavEntry{}, defaultSideNav...)
+	for i := range out {
+		for _, t := range tabs {
+			if strings.EqualFold(t.Name, out[i].Name) {
+				out[i].IsPinned = t.IsPinned
+			}
+		}
+		for _, e := range saved {
+			if e.ID == out[i].ID {
+				out[i].IsPinned = e.IsPinned
+			}
+		}
+	}
+	return out
+}
+
 func (c *Core) ggezRoutes() {
 	s := c.srv
+	s.Handle("GET /sideNav", func(w http.ResponseWriter, r *http.Request) {
+		httpx.JSON(w, c.sideNav())
+	})
+	s.Handle("POST /sideNav/{id}/{pinned}", func(w http.ResponseWriter, r *http.Request) {
+		entries := c.sideNav()
+		found := false
+		for i := range entries {
+			if entries[i].ID == r.PathValue("id") {
+				entries[i].IsPinned, found = r.PathValue("pinned") == "true", true
+			}
+		}
+		if !found {
+			httpx.Error(w, http.StatusNotFound, "no such side bar entry")
+			return
+		}
+		c.db.Set("sideNav", entries)
+		c.Broadcast("EVENT_SIDE_NAV_ENTRY_CHANGED", map[string]any{})
+		httpx.JSON(w, entries)
+	})
 	s.Handle("GET /v1/appKeyStore", func(w http.ResponseWriter, r *http.Request) {
 		var keys []appKey
 		c.db.Get("appKeys", &keys)

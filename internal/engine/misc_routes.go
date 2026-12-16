@@ -240,6 +240,11 @@ func (e *Engine) miscRoutes() {
 		"/v1/audioSamplePlayer/play", "/v1/audioSamplePlayer/stop", "/backgroundInstall/{id}"} {
 		s.Handle("POST "+p, func(w http.ResponseWriter, r *http.Request) { httpx.OK(w) })
 	}
+	// GG 126's headset setup steps by the headset's audio category; none,
+	// as audio lite is off.
+	s.Handle("GET /v1/audioLite/category/{name}", func(w http.ResponseWriter, r *http.Request) {
+		httpx.JSON(w, map[string]any{"audioLiteCategory": nil})
+	})
 	s.Handle("GET /v1/audioLite/loopback/status", func(w http.ResponseWriter, r *http.Request) { httpx.JSON(w, map[string]any{"running": false}) })
 
 	// GG 125's Smart DPI: a mouse DPI the Windows Engine switches to while

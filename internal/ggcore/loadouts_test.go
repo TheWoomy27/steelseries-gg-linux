@@ -82,3 +82,39 @@ func TestCustomProfileAndDeletedConfig(t *testing.T) {
 		t.Errorf("configs after the deletion: %+v", cfgs)
 	}
 }
+
+// GG 126's side bar starts as the earlier pinnable tabs were (it shows
+// only pinned entries with the apps tray on), and keeps an entry unpinned.
+func TestSideNav(t *testing.T) {
+	c := testCore(t)
+	c.srv = httpx.NewServer("gg", "")
+	c.ggezRoutes()
+	get := func() []sideNavEntry {
+		w := httptest.NewRecorder()
+		c.srv.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/sideNav", nil))
+		var out []sideNavEntry
+		json.Unmarshal(w.Body.Bytes(), &out)
+		return out
+	}
+	entries := get()
+	if len(entries) != 6 {
+		t.Fatalf("entries %+v", entries)
+	}
+	for _, e := range entries {
+		want := e.Name == "Engine" || e.Name == "Sonar" || e.Name == "Moments"
+		if e.IsPinned != want {
+			t.Errorf("%s starts pinned %v", e.Name, e.IsPinned)
+		}
+	}
+	sonar := "a866aabc-465d-4b2d-b726-38dfa1ba9c76"
+	w := httptest.NewRecorder()
+	c.srv.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/sideNav/"+sonar+"/false", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("unpin: %d", w.Code)
+	}
+	for _, e := range get() {
+		if e.IsPinned != (e.Name == "Engine" || e.Name == "Moments") {
+			t.Errorf("%s pinned %v after unpinning Sonar", e.Name, e.IsPinned)
+		}
+	}
+}

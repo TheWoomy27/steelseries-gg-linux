@@ -54,6 +54,7 @@ GET /sseCommand/(
 GET /sseCommands
 GET /subApps
 GET /systemSettings/mouse
+GET /v1/audioLite/category/([a-zA-Z0-9_-]+)
 GET /v1/audioLite/deviceMetadata
 GET /v1/audioLite/deviceStatus
 GET /v1/audioLite/loopback/status

@@ -148,7 +148,6 @@ call valueUpdate
 call visible
 ggHttpServer /analytics/track
 ggHttpServer /applicationMetadata
-ggHttpServer /appsTray
 ggHttpServer /contentViewHistory
 ggHttpServer /engine/bucketContent/content
 ggHttpServer /engine/bucketContent/layout
@@ -174,11 +173,12 @@ ggHttpServer /logout
 ggHttpServer /moments/autoclipSettings
 ggHttpServer /moments/autoclipSettings/options
 ggHttpServer /overlays
-ggHttpServer /pinnableTab
 ggHttpServer /promos
 ggHttpServer /promos/code
 ggHttpServer /settings
 ggHttpServer /settings/dateTime
+ggHttpServer /sideNav
+ggHttpServer /sideNav/{}/{}
 ggHttpServer /startMacroRecording
 ggHttpServer /startup/allowed
 ggHttpServer /stopMacroRecording
@@ -220,6 +220,7 @@ httpServer /prism/connectedDevices
 httpServer /quickset/items
 httpServer /subApps
 httpServer /user
+httpServer /v1/audioLite/category/{}
 httpServer /v1/audioLite/deviceMetadata
 httpServer /v1/audioLite/deviceStatus
 httpServer /v1/audioLite/loopback/start
@@ -231,6 +232,7 @@ httpServer /v1/audioLite/setupDevice
 httpServer /v1/audioLite/status
 httpServer /v1/audioSamplePlayer/play
 httpServer /v1/audioSamplePlayer/stop
+httpServer /v1/connectedDevices
 httpServer /v1/device/settings
 httpServer /v1/device/{}/flattenEQ
 httpServer /v1/device/{}/shouldFlattenEQ
