@@ -63,6 +63,8 @@ type Engine struct {
 
 	onConfigSelected func(deviceID int, configID string) // see quickset.go
 	onConfigDeleted  func(configID string)
+
+	onboardMu map[int]*sync.Mutex // onboard slot matching, by device (see onboard.go)
 }
 
 // SetSubAppSource lets the Engine's /subApps mirror the GG core's list;

@@ -55,8 +55,8 @@ func scanConfig(row interface{ Scan(...any) error }) (*config, error) {
 	if err != nil {
 		return nil, err
 	}
-	// ggd keeps no configuration in a device's onboard profile slots. The
-	// client reads 0 as slot 0 and then won't delete the configuration.
+	// Until a slot is known, report none. GG won't delete a configuration
+	// it thinks is in slot 0.
 	c.OnboardProfileSlot = -1
 	if s, ok := sse.(string); ok && s != "0" {
 		c.OnDeploySseCmdID = s
@@ -93,7 +93,7 @@ func (e *Engine) configsForDevice(deviceID int) ([]*config, error) {
 	}
 	rows.Close()
 	for _, c := range out {
-		e.withBindings(c)
+		e.withOnboardSlot(e.withBindings(c))
 	}
 	return out, nil
 }
@@ -103,7 +103,7 @@ func (e *Engine) configByID(id string) (*config, error) {
 	if err != nil {
 		return nil, err
 	}
-	return e.withBindings(c), nil
+	return e.withOnboardSlot(e.withBindings(c)), nil
 }
 
 // activeConfig returns the device's current configuration, the one last
@@ -222,6 +222,9 @@ func (e *Engine) createConfig(deviceID int, name, settings, undeployed string, a
 		undeployed = "{}"
 	}
 	settings, undeployed = e.migrate(cat, name, settings, undeployed)
+	// Every configuration gets a guid of its own, not the device default's
+	// or the one of the configuration it was copied from (onboard.go).
+	settings = withNewGUID(settings)
 	if _, err := e.db.Exec(`INSERT INTO configurations (id, device_id, name, settings, undeployedsettings, active, user_id, mutable, last_deployed)
 		VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)`, id, deviceID, name, settings, undeployed, active, e.userID, lastDeployed); err != nil {
 		return nil, err
@@ -309,17 +312,7 @@ func (e *Engine) deploy(l *liveDevice, settings map[string]any, force, saveToFla
 	if d == nil {
 		return fmt.Errorf("%s has no connected interface", l.cat.FullName)
 	}
-	e.mu.Lock()
-	if e.deploying == nil {
-		e.deploying = map[uint32]int{}
-	}
-	e.deploying[d.ID]++
-	e.mu.Unlock()
-	defer func() {
-		e.mu.Lock()
-		e.deploying[d.ID]--
-		e.mu.Unlock()
-	}()
+	defer e.pausePrism(d)()
 	settings = e.applySoftBindings(l, settings)
 	keys := make([]string, 0, len(settings))
 	for k := range settings {
@@ -362,6 +355,23 @@ func (e *Engine) deploy(l *liveDevice, settings map[string]any, force, saveToFla
 		slog.Info("deployed", "device", l.cat.Name, "settings", written)
 	}
 	return nil
+}
+
+// pausePrism marks d busy until the returned func runs (a deploy, an
+// onboard read): PrismSync frames wait, as the Windows Engine pauses
+// PrismSync then.
+func (e *Engine) pausePrism(d *devicert.Decl) (resume func()) {
+	e.mu.Lock()
+	if e.deploying == nil {
+		e.deploying = map[uint32]int{}
+	}
+	e.deploying[d.ID]++
+	e.mu.Unlock()
+	return func() {
+		e.mu.Lock()
+		e.deploying[d.ID]--
+		e.mu.Unlock()
+	}
 }
 
 // writeSetting writes one setting and reports whether it went to the

@@ -140,6 +140,12 @@ func (e *Engine) handleDeviceEvent(ev deviceEvent) {
 			e.emitStatus(dongle)
 		}
 	}
+	if sc, ok := ev.data["switchConfig"].(map[string]any); ok {
+		// The profile key on a keyboard with onboard profiles
+		// (onboard_profile_config_switch).
+		id, _ := sc["configId"].(string)
+		e.onboardSwitch(l, id)
+	}
 	if _, ok := ev.data["reconnectDevice"]; ok {
 		e.reread(l)
 	}

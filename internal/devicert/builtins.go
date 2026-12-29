@@ -398,8 +398,21 @@ func registerServiceBuiltins() {
 		}
 		return lispBool(h.OptimizeForChild(uint32(golisp.IntegerValue(a[0])), golisp.StringValue(a[1]))), nil
 	})
-	devFlag("set-onboard-profile-config", func(d *Decl, _ []*golisp.Data) *golisp.Data { return nil })
-	devFlag("get-onboard-profile-config", func(d *Decl, _ []*golisp.Data) *golisp.Data { return golisp.StringWithValue("") })
+	// (set-onboard-profile-config pid slot config-id) and
+	// (get-onboard-profile-config pid slot): the configuration each onboard
+	// slot holds, "" when unknown.
+	devFlag("set-onboard-profile-config", func(d *Decl, a []*golisp.Data) *golisp.Data {
+		if len(a) > 1 && golisp.IntegerP(a[0]) && golisp.StringP(a[1]) {
+			d.SetOnboardConfig(int(golisp.IntegerValue(a[0])), golisp.StringValue(a[1]))
+		}
+		return nil
+	})
+	devFlag("get-onboard-profile-config", func(d *Decl, a []*golisp.Data) *golisp.Data {
+		if len(a) == 0 || !golisp.IntegerP(a[0]) {
+			return golisp.StringWithValue("")
+		}
+		return golisp.StringWithValue(d.onboardConfig(golisp.IntegerValue(a[0])))
+	})
 	for _, name := range []string{"register-mm-device-info", "register-mm-device-info-and-send"} {
 		n := name
 		pf(n, "3", func(a []*golisp.Data, _ *golisp.SymbolTableFrame) (*golisp.Data, error) {
