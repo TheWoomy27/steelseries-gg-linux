@@ -1,6 +1,7 @@
 package devicert
 
 import (
+	"fmt"
 	"sync"
 	"time"
 
@@ -57,6 +58,7 @@ type Decl struct {
 	blocked            bool
 	firmwareSupported  *bool
 	outputOnboardSchem int64
+	onboardConfigs     map[int64]string // onboard profile slot -> configuration id
 	syncDisabled       bool
 	sequences          map[string]*Sequence
 
@@ -284,6 +286,47 @@ func (d *Decl) SyncSettings() (string, error) {
 		return "", err
 	}
 	return golisp.StringValue(v), nil
+}
+
+// OnboardConfigs reads the profiles stored in the device's onboard memory
+// with the spec's (get_onboard_configs): one configuration settings map
+// per slot, in slot order. It is empty for devices without onboard
+// profiles and for firmware the spec does not read.
+func (d *Decl) OnboardConfigs() ([]map[string]any, error) {
+	if !d.SupportsOnboardProfiles || !d.HasFunction("get_onboard_configs") {
+		return nil, nil
+	}
+	v, err := d.Call("get_onboard_configs")
+	if err != nil || v == nil || !golisp.PairP(v) {
+		return nil, err
+	}
+	var out []map[string]any
+	for _, e := range golisp.ToArray(v) {
+		m, _ := fromLisp(e).(map[string]any)
+		if m == nil {
+			return nil, fmt.Errorf("onboard profile %d is not a settings map", len(out))
+		}
+		out = append(out, m)
+	}
+	return out, nil
+}
+
+// SetOnboardConfig records which configuration onboard slot holds, for the
+// spec's (get-onboard-profile-config): the profile key on the device then
+// switches GG to it.
+func (d *Decl) SetOnboardConfig(slot int, configID string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.onboardConfigs == nil {
+		d.onboardConfigs = map[int64]string{}
+	}
+	d.onboardConfigs[int64(slot)] = configID
+}
+
+func (d *Decl) onboardConfig(slot int64) string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.onboardConfigs[slot]
 }
 
 // SetCachedValues records values as already present on the device.

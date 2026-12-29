@@ -266,6 +266,9 @@ func (e *Engine) deviceReady(l *liveDevice, d *devicert.Decl) {
 	e.emit("deviceConnected", e.deviceJSON(l.cat, l))
 	e.emitStatus(l)
 	e.prismDevicesChanged(nil)
+	// Before anything is deployed: reading the profiles shares the
+	// device's file buffer with the lighting writes.
+	e.readOnboardProfiles(l, d)
 
 	// gg-linux only writes settings it owns: once a configuration has been
 	// deployed from GG, reconnecting the device re-applies it, as the
