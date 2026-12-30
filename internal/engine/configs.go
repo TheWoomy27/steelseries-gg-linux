@@ -286,6 +286,22 @@ func (e *Engine) DeployConfigByID(id string) bool {
 	return true
 }
 
+// storesSettings are the devices, by catalog product, whose settings a
+// deploy also stores in the device's own memory, so they hold without ggd.
+// The Windows Engine stores them on every device: saving a configuration,
+// switching to it and connecting all run (post_deploy 1), whatever the
+// catalog's persist_changes says.
+//
+// Only devices checked on real hardware are on, as storing writes their
+// flash. To turn on another, see that "ggctl apis PID" lists save_to_flash
+// as writable and add its product_id from the devices table (the device's
+// own, not its dongle's). Then save a change in GG, stop ggd, switch the
+// device off and on, and check that the change held. To turn on all of
+// them, have deployConfig pass true.
+var storesSettings = map[uint32]bool{
+	0x1038185a: true, // Aerox 9 Wireless, by cable or through its dongle (1858)
+}
+
 func (e *Engine) deployConfig(c *config, force bool) error {
 	e.setCurrent(c)
 	e.markManaged(c.DeviceID)
@@ -293,7 +309,8 @@ func (e *Engine) deployConfig(c *config, force bool) error {
 	if l == nil {
 		return nil // applied on next connect
 	}
-	err := e.deploy(l, c.settingsMap(), force, l.cat.PersistChanges)
+	store := l.cat.PersistChanges || storesSettings[l.cat.ProductID]
+	err := e.deploy(l, c.settingsMap(), force, store)
 	e.emit("switchConfig", map[string]any{"deviceId": c.DeviceID, "configId": c.ID})
 	e.emit("reloadConfigs", map[string]any{"id": c.DeviceID})
 	return err
@@ -305,6 +322,7 @@ func (e *Engine) deployConfig(c *config, force bool) error {
 // saveToFlash is passed to the spec's (post_deploy save-to-flash), which
 // persists settings to onboard memory on devices that have it.
 func (e *Engine) deploy(l *liveDevice, settings map[string]any, force, saveToFlash bool) error {
+	own := settings
 	d := l.primary()
 	if d == nil {
 		return fmt.Errorf("%s has no connected interface", l.cat.FullName)
@@ -342,8 +360,37 @@ func (e *Engine) deploy(l *liveDevice, settings map[string]any, force, saveToFla
 			written++
 		}
 	}
+	// Nothing is stored when the device didn't take every setting. Keys
+	// that send a spare usage (see softbind.go) are stored with their own
+	// mapping, so they work without ggd, then get the spare back.
+	saveToFlash = saveToFlash && len(errs) == 0
+	var spared []string
+	if saveToFlash {
+		for _, k := range keys {
+			m, _ := own[k].(map[string]any)
+			live, _ := settings[k].(map[string]any)
+			if m == nil || sameValues(m, live) {
+				continue
+			}
+			spared = append(spared, k)
+			if _, err := e.writeSetting(d, k, m, true); err != nil {
+				errs = append(errs, k+": "+err.Error())
+				saveToFlash = false
+			}
+		}
+	}
 	if err := d.PostDeploy(saveToFlash); err != nil {
 		slog.Debug("post_deploy", "device", d.Name, "err", err)
+		if saveToFlash {
+			slog.Warn("settings not stored on the device", "device", l.cat.Name, "err", err)
+		}
+	} else if saveToFlash {
+		slog.Info("settings stored on the device", "device", l.cat.Name)
+	}
+	for _, k := range spared {
+		if _, err := e.writeSetting(d, k, settings[k], true); err != nil {
+			errs = append(errs, k+": "+err.Error())
+		}
 	}
 	if len(errs) > 0 {
 		l.mu.Lock()

@@ -300,6 +300,12 @@ func (d *Decl) PostDeploy(saveToFlash bool) error {
 		_, err := d.Call("post_deploy")
 		return err
 	}
-	_, err := d.Call("post_deploy", golisp.BooleanWithValue(saveToFlash))
+	// The hook stores only if save-to-flash is the integer 1, which is
+	// what the Windows Engine passes. A boolean true doesn't match it.
+	flag := int64(0)
+	if saveToFlash {
+		flag = 1
+	}
+	_, err := d.Call("post_deploy", golisp.IntegerWithValue(flag))
 	return err
 }

@@ -103,6 +103,33 @@ func TestAeroxRewritesOnPair(t *testing.T) {
 	}
 }
 
+// post_deploy stores the settings on an Aerox 9 when asked to, and only
+// then, by cable and through its dongle (0x40 tunnels to the mouse).
+func TestAerox9PostDeployStores(t *testing.T) {
+	data := os.Getenv("GG_LINUX_DATA")
+	if data == "" {
+		t.Skip("GG_LINUX_DATA not set")
+	}
+	tr := &recordingTransport{}
+	rt, err := New(filepath.Join(data, "engine", "deviceSpecifications"), filepath.Join(data, "engine"), tr, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[uint32]string{0x10381858: "\x00\x51\x00", 0x1038185a: "\x00\x11\x00"} {
+		d, err := rt.Device(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tr.sent = nil
+		if err := d.PostDeploy(false); err != nil || len(tr.sent) != 0 {
+			t.Errorf("%s, not storing: sent %v (%v)", d.Name, tr.sent, err)
+		}
+		if err := d.PostDeploy(true); err != nil || len(tr.sent) != 1 || string(tr.sent[0].data) != want {
+			t.Errorf("%s, storing: sent %v (%v), want % x", d.Name, tr.sent, err, want)
+		}
+	}
+}
+
 // The Apex Pro (2024) redefines the lighting structs (113 zones, with the
 // OLED's media key) after its base embedded the 112-zone ones in
 // lighting_config; the configuration's lighting must use the new ones.

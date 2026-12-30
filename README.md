@@ -156,6 +156,10 @@ Wine and Proton prefixes, under
   meta layer, re-applied when a device connects. A wireless mouse that
   misses settings while asleep gets them when it wakes. gg-linux writes
   nothing to a device until you change a setting in GG.
+- Settings kept in the device's own memory, so they hold without ggd: on
+  the Aerox 9 Wireless only so far, saved while the mouse is awake.
+  Windows GG does this for every device; the others wait for someone to
+  check them (`storesSettings` in `internal/engine/configs.go` says how).
 - Parametric EQ presets for headsets, and the Arctis Nova 7 Gen 2's
   on-device EQ. With Sonar on, GG's Auto-Flatten EQ banner reports a
   headset EQ that stacks on Sonar's and flattens it when you ask.
