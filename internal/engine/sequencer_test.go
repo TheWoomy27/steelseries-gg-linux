@@ -139,3 +139,43 @@ func TestSequencerStopColors(t *testing.T) {
 		t.Errorf("%d colour frames written after StopColors", more)
 	}
 }
+
+// A deploy under way when PrismSync's first frame goes out can start a
+// colour animation after it (an Aerox 9 reconnecting): the next frame
+// stops that one too.
+func TestPrismWriteStopsLateColors(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "test.lsp"), []byte(sequencerSpec), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	tr := &gatedTransport{entered: make(chan struct{}), release: make(chan struct{})}
+	close(tr.release)
+	rt, err := devicert.New(dir, dir, tr, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := rt.Device(0x10380001)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.SupportsPrismSync = true
+	l := &liveDevice{dbID: 1, cat: &catalogDevice{Name: "mouse"}, physical: map[uint32]*devicert.Decl{d.ID: d}}
+	e := &Engine{live: map[int]*liveDevice{1: l}, sequencer: newSequencer()}
+	frame := []devicert.PrismWrite{{Type: devicert.HIDIO, Size: 65, Data: []byte{0, 0x21}}}
+	if err := e.PrismWrite(1, frame); err != nil {
+		t.Fatal(err)
+	}
+	cycle := map[string]any{"data": []any{[]any{255.0, 0.0, 0.0}, []any{0.0, 255.0, 0.0}}}
+	if err := e.sequencer.Play(d, "color", nil, cycle); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.PrismWrite(1, frame); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(100 * time.Millisecond) // a frame in flight may still land
+	n := tr.count()
+	time.Sleep(200 * time.Millisecond)
+	if more := tr.count() - n; more > 0 {
+		t.Errorf("%d colour frames written while PrismSync lights the device", more)
+	}
+}

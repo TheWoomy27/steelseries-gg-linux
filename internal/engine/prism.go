@@ -108,15 +108,11 @@ func (e *Engine) prismLit(id int) bool {
 	return e.prism.lit[id]
 }
 
-// setPrismLit records whether PrismSync lights a device, and reports
-// whether that changed.
-func (e *Engine) setPrismLit(id int, on bool) bool {
+// setPrismLit records whether PrismSync lights a device.
+func (e *Engine) setPrismLit(id int, on bool) {
 	ps := &e.prism
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
-	if ps.lit[id] == on {
-		return false
-	}
 	if ps.lit == nil {
 		ps.lit = map[int]bool{}
 	}
@@ -125,7 +121,6 @@ func (e *Engine) setPrismLit(id int, on bool) bool {
 	} else {
 		delete(ps.lit, id)
 	}
-	return true
 }
 
 // prismDecl is the physical interface of a device that takes PrismSync
@@ -249,13 +244,13 @@ func (e *Engine) PrismWrite(id int, writes []devicert.PrismWrite) error {
 		}
 		return nil
 	}
-	if e.setPrismLit(id, true) {
-		// The configuration's colour animations would write over the
-		// frames (the LEDs flicker between the two): PrismSync has the
-		// lighting until it gives it back (PrismRelease).
-		for _, x := range l.decls() {
-			e.sequencer.StopColors(x.ID)
-		}
+	// The configuration's colour animations would write over the frames
+	// (the LEDs flicker between the two): PrismSync has the lighting until
+	// it gives it back (PrismRelease). Every frame stops them, as a deploy
+	// under way at the first one can start an animation after it.
+	e.setPrismLit(id, true)
+	for _, x := range l.decls() {
+		e.sequencer.StopColors(x.ID)
 	}
 	return d.WritePrism(writes)
 }
